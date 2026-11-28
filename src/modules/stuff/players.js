@@ -83,6 +83,17 @@ async function upsertPlayer(discordId, { discordUsername, ingameName, ap, dp, de
     return fromRow(data);
 }
 
+// Renvoie une Map discordId -> joueur pour les identifiants qui ont un stuff.
+async function getPlayersByIds(discordIds) {
+    const ids = [...new Set(discordIds)];
+    if (!ids.length) return new Map();
+    const data = unwrap(
+        "getPlayersByIds",
+        await supabase.from(PLAYERS_TABLE).select("*").in("discord_id", ids)
+    );
+    return new Map((data ?? []).map((row) => [row.discord_id, fromRow(row)]));
+}
+
 async function listByGs(operation, limit) {
     let query = supabase.from(PLAYERS_TABLE).select("*").order("gs", { ascending: false });
     if (limit) query = query.limit(limit);
@@ -106,6 +117,7 @@ function hasOfficierRole(member, officerRoleIds) {
 
 module.exports = {
     getPlayer,
+    getPlayersByIds,
     upsertPlayer,
     getTop10,
     getAllPlayers,

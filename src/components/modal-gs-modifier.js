@@ -1,6 +1,7 @@
 const { ModalBuilder, TextInputBuilder, TextInputStyle, LabelBuilder, MessageFlags } = require("discord.js");
 const players = require("../modules/stuff/players.js");
 const { getGuildConfiguration } = require("../modules/configuration/configuration.js");
+const { markPlayerDirty } = require("../modules/blackshrine/service.js");
 
 function createModal(target, existing) {
     const modal = new ModalBuilder()
@@ -92,6 +93,10 @@ async function execute(interaction) {
             { discordUsername: targetUser.username, ingameName, ap, dp, details },
             interaction.user.id
         );
+        // Met à jour les AP/DP affichés sur le panneau /blackshrine (sans bloquer la réponse).
+        markPlayerDirty(interaction.guildId, targetId).catch((error) => {
+            console.error("Erreur actualisation du panneau Black Shrine:", error);
+        });
         const intro = isSelf ? "Ton stuff a été mis à jour :" : `Stuff de **${player.ingameName}** mis à jour :`;
         await interaction.editReply(`✅ ${intro} **${player.ap} AP** / **${player.dp} DP** (GS **${player.gs}**).`);
     } catch (error) {

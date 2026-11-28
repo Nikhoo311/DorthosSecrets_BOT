@@ -18,6 +18,8 @@ Bot Discord pour rechercher les guides de [Dorthos Secrets](https://dorthos-secr
 - Message de bienvenue optionnel pour les nouveaux membres.
 - `/roles créer` : réservé au propriétaire du serveur, crée les rôles déclarés dans `roleLevels.categories` et enregistre leurs IDs dans la configuration.
 - `/roles nettoyer confirmer:true` : réservé au propriétaire du serveur, supprime les rôles enregistrés dans `roleLevels.categories`.
+- `/blackshrine` : réservé aux officiers, installe (ou actualise) les panneaux de préinscription **Black Shrine** du dimanche dans le salon courant. Les joueurs créent des groupes (Difficile 395 AP mini, Normal 330 AP mini), les rejoignent et déclarent leur semaine faite. L'AP et le DP enregistrés avec `/gs modifier` s'affichent à côté de chaque joueur (`⚔️312 🛡️410`) ; rien n'est affiché pour un joueur sans stuff.
+- `/bluebattlefield` : réservé aux officiers, installe le panneau d'inscription quotidienne à la **Blue Battlefield** (20 h à 21 h, heure de Paris, dimanche au vendredi) : 20 places confirmées, réserve au-delà.
 
 Le Gear Score est calculé ainsi : `GS = AP + DP`.
 
@@ -150,14 +152,15 @@ Ne versionnez jamais `.env` : il contient des secrets.
 ## Préparer Supabase
 
 1. Créez un projet Supabase, ou réutilisez celui du site Dorthos Secrets — c'est volontairement la même base, ce qui permet au site de lire les données du bot (annuaire de guilde, sets de cristaux partagés, etc.).
-2. Dans le SQL Editor du projet, exécutez les scripts SQL du dépôt du site (`bdo-guide-site/supabase/sql/`), dans cet ordre : `players.sql`, `bot_messages_auto.sql` (tables `guild_configuration` et `messages_auto`), puis `guild_members_cache.sql`.
+2. Dans le SQL Editor du projet, exécutez les scripts SQL du dépôt du site (`bdo-guide-site/supabase/sql/`), dans cet ordre : `players.sql`, `bot_messages_auto.sql` (tables `guild_configuration` et `messages_auto`), puis `guild_members_cache.sql`. Exécutez enfin `sql/bot_boards.sql` (fourni dans ce dépôt) pour les panneaux Black Shrine et Blue Battlefield.
 3. Récupérez l'URL du projet et la clé `service_role` (Project Settings → API), et renseignez-les dans `.env`.
 
-Le bot lit et écrit trois tables Postgres :
+Le bot lit et écrit quatre tables Postgres :
 
 - `players` — Gear Score des membres (`/gs`), clé primaire l'ID Discord.
 - `guild_configuration` — configuration par serveur (`/parametres`), remplace les valeurs par défaut de `config/config.json` une fois modifiée.
 - `messages_auto` — messages programmés (`/message-auto`). Au démarrage, les messages actifs sont chargés dans le cache `client.messagesAuto`, puis les envois arrivés à échéance sont vérifiés toutes les 30 secondes.
+- `bot_boards` — état des panneaux `/blackshrine` et `/bluebattlefield` (une ligne par serveur et par panneau). Son script se trouve dans ce dépôt : `sql/bot_boards.sql`, à exécuter une fois dans le SQL Editor.
 
 Il alimente aussi, en écriture seule, une quatrième table :
 
@@ -184,7 +187,9 @@ src/
 │   ├── message.js                       # /message
 │   ├── message-auto.js                  # /message-auto creer, modifier, supprimer
 │   ├── parametres.js                    # /parametres
-│   └── roles.js                         # /roles créer et nettoyer
+│   ├── roles.js                         # /roles créer et nettoyer
+│   ├── blackshrine.js                   # /blackshrine
+│   └── bluebattlefield.js               # /bluebattlefield
 ├── components/
 │   ├── btn-recherche-nouvelle.js        # modal de recherche
 │   ├── modal-recherche.js               # exécution de la recherche
@@ -197,6 +202,7 @@ src/
     ├── search/                          # index, rendu du résultat et tags
     ├── configuration/                   # configuration par serveur (Supabase)
     ├── messagesAuto/                    # messages programmés (Supabase)
+    ├── blackshrine/                     # panneaux Black Shrine et Blue Battlefield (Supabase)
     └── stuff/                           # données joueurs, cartes Gear Score, cache de l'annuaire
 ```
 
@@ -208,6 +214,41 @@ src/
 - **Un officier ne peut pas modifier un membre** : ajoutez l'ID du rôle concerné dans `officerRoleIds` de `config/config.json`, ou via `/parametres`.
 - **Le message de bienvenue ne part pas, ou l'annuaire du site n'affiche pas les avatars** : vérifiez que le **Server Members Intent** est activé pour l'application actuellement utilisée par le bot (portail développeur Discord → Bot → Privileged Gateway Intents). C'est la cause la plus fréquente d'erreur `Used disallowed intents` au démarrage.
 - **`/gs`, `/parametres` ou `/message-auto` échouent avec une erreur venant de Supabase** : vérifiez que les scripts SQL de « Préparer Supabase » ont bien été exécutés, et que `SUPABASE_SERVICE_ROLE_KEY` est correcte.
+
+## Black Shrine et Blue Battlefield
+
+Deux panneaux persistants (Components V2) que les joueurs utilisent avec des boutons et des menus. Les commandes d'installation sont réservées aux officiers.
+
+### Installation
+
+1. Exécutez `sql/bot_boards.sql` dans Supabase (une seule fois).
+2. Donnez au bot, dans chaque salon concerné, les permissions **Voir le salon**, **Envoyer des messages**, **Voir les anciens messages** et **Joindre des fichiers** (nécessaire pour afficher les images de couverture).
+3. Dans le salon voulu, un officier lance `/blackshrine` (deux messages : le dimanche en cours et le suivant) ou `/bluebattlefield` (un message), puis épingle les messages.
+4. Si un message est supprimé dans Discord, relancer la commande le recrée avec les inscriptions conservées.
+
+### Black Shrine du dimanche
+
+- **Préinscriptions** : réserve une place pour le dimanche suivant. **Suivi de la semaine** : runs de la semaine en cours.
+- **Créer · Difficile** (395 AP mini) ou **Créer · Normal** (330 AP mini) ouvre une saisie de l'heure de départ (heure de Paris, par exemple `21 h 30`). Le créateur occupe la première place ; un groupe est complet à cinq. **Rejoindre** réserve une place ; pour changer de groupe, libérer d'abord sa place dans **Mon statut**.
+- **Mon statut** : *Je cherche un groupe / À faire*, *J'ai fait mes Black Shrine*, *Quitter mon groupe*, *Retirer ma recherche*. Les joueurs déclarent eux-mêmes leur semaine ; les membres silencieux n'apparaissent pas.
+- **AP/DP** : l'AP (⚔️) et le DP (🛡️) de la table `players` s'affichent après la mention du joueur dans les groupes, la liste de recherche, les semaines faites et la liste complète. Ils sont actualisés au prochain rafraîchissement après un `/gs modifier`.
+- Chaque dimanche à 00 h UTC, les préinscriptions deviennent les groupes de la semaine (mêmes joueurs et horaires) et un nouveau panneau de préinscription s'ouvre pour le dimanche suivant.
+
+### Blue Battlefield
+
+- Prochaine bataille EU sur **O'dyllita-1**, de 20 h à 21 h (heure de Paris), du dimanche au vendredi ; les inscriptions pour le dimanche soir restent ouvertes le samedi.
+- **Choisir mon poste** : pilote de galère, pilote de caraque ou équipage. Les 20 premières inscriptions sont confirmées, les suivantes passent en réserve par ordre d'arrivée ; **Me retirer** libère la place (le premier réserviste remonte) et **Ma place** indique le rang en privé.
+- À 20 h, la liste est figée pendant le combat ; à 21 h, le même message ouvre l'inscription à la prochaine bataille (le vendredi, directement au dimanche). Le fuseau utilisé est Europe/Paris.
+- La candidature de la guilde se fait aussi en jeu, par un officier habilité, avant 19 h. [Guide Blue Battlefield de Pearl Abyss](https://www.naeu.playblackdesert.com/en-US/Wiki?wikiNo=464)
+
+Les panneaux sont actualisés par une boucle de 45 secondes lancée au démarrage du bot : le bot doit rester allumé pour que la bascule hebdomadaire et quotidienne se fasse.
+
+### Images du jeu
+
+Captures de Black Desert Online publiées par Pearl Abyss, dans `assets/blackshrine/`.
+
+- **Black Shrine** : Jigwi, boss du Sanctuaire noir de Hwanghae. [Note officielle sur Jigwi et Séoul](https://blackdesert.pearlabyss.com/TR/en-us/News/Notice/Detail?_boardNo=17191)
+- **Blue Battlefield** : galère de guilde en mer, issue de la présentation officielle de Magoria. [Présentation de la galère](https://blackdesert.pearlabyss.com/Asia/en-US/News/Notice/Detail?_boardNo=445)
 
 ## Licence
 

@@ -30,6 +30,8 @@ Le bot ne contient ni le site Dorthos Secrets ni son contenu. La recherche dépe
 | `/parametres` | Réservée au propriétaire du serveur ; ouvre un panneau à boutons/menus pour configurer le message de bienvenue et les rôles officiers. |
 | `/roles créer` | Réservée au propriétaire du serveur ; crée les rôles de niveau configurés et persiste leurs IDs. |
 | `/roles nettoyer confirmer:true` | Réservée au propriétaire du serveur ; supprime les rôles référencés par `roleLevels.categories`. |
+| `/blackshrine` | Réservée aux officiers ; installe ou actualise les panneaux de préinscription Black Shrine (dimanche en cours et suivant) dans le salon courant. |
+| `/bluebattlefield` | Réservée aux officiers ; installe ou actualise le panneau d'inscription quotidienne Blue Battlefield dans le salon courant. |
 
 ## Cycle d'exécution
 
@@ -89,6 +91,21 @@ Démarrage
   → lecture/écriture de la table Supabase `guild_configuration`, qui prend le
     dessus sur les valeurs par défaut de `config/config.json`
 
+Panneaux Black Shrine / Blue Battlefield (modules/blackshrine)
+  → /blackshrine et /bluebattlefield (officiers) publient des messages
+    Components V2 avec une image de couverture (assets/blackshrine/) et
+    enregistrent le salon et l'id des messages dans la table `bot_boards`
+  → boutons, menus et modal (custom_id `shrine:…`, `shrine-slot:…`, `blue:…`)
+    modifient l'état sous un verrou unique, le sauvent dans Supabase puis
+    rééditent le message
+  → une boucle de 45 secondes (startBoardsRefresh, lancée dans ready.js)
+    republie les panneaux marqués `dirty` : bascule du dimanche (00 h UTC)
+    pour Black Shrine, bascule quotidienne et gel à 20 h (Europe/Paris) pour
+    Blue Battlefield
+  → à chaque publication de Black Shrine, l'AP et le DP des joueurs affichés
+    sont lus en une requête dans `players` (getPlayersByIds) ; /gs modifier
+    marque à republier les panneaux où le joueur apparaît
+
 Synchronisation de l'annuaire de guilde (guildMembersCache)
   → toutes les 10 minutes (et une fois au démarrage), récupère tous les
     membres du serveur (hors bots)
@@ -109,7 +126,9 @@ src/
 │   ├── message.js                       # message ponctuel
 │   ├── message-auto.js                  # sous-commandes messages programmés
 │   ├── parametres.js                    # panneau de configuration serveur
-│   └── roles.js                         # sous-commandes rôles de niveau
+│   ├── roles.js                         # sous-commandes rôles de niveau
+│   ├── blackshrine.js                   # installation des panneaux Black Shrine
+│   └── bluebattlefield.js               # installation du panneau Blue Battlefield
 ├── components/
 │   ├── btn-recherche-nouvelle.js        # construction de la modal de recherche
 │   ├── modal-recherche.js               # recherche et mise à jour de la réponse
@@ -139,6 +158,13 @@ src/
     │   └── messagesAuto.js              # CRUD Supabase de messages_auto, planification, envoi
     ├── patchNotes/
     │   └── patchNotes.js                # envoi automatique des patch notes aux owners
+    ├── blackshrine/
+    │   ├── planning.js                  # règles de groupes et d'horaires (fonctions pures)
+    │   ├── battlefield.js               # calendrier Paris, inscriptions et rendu Blue Battlefield
+    │   ├── panel.js                     # rendu du panneau Black Shrine (AP/DP inclus)
+    │   ├── service.js                   # chargement, publication, boucle de 45 s
+    │   ├── handlers.js                  # réactions aux boutons, menus et modal
+    │   └── store.js                     # table Supabase `bot_boards` et verrou
     └── stuff/
         ├── players.js                   # lecture/écriture Supabase de players et validation
         ├── guildMembersCache.js         # synchronisation périodique de guild_members_cache
@@ -285,7 +311,7 @@ SUPABASE_SERVICE_ROLE_KEY=VOTRE_CLE_SERVICE_ROLE
 - `DEV_MODE=true` enregistre les commandes sur le serveur identifié par `serverID`; toute autre valeur effectue un enregistrement global.
 - `welcomeChannelId` dans `config/config.json` est facultatif. S'il est vide, le bot utilise le salon système du serveur lorsqu'il existe.
 - `config/config.json` doit contenir `clientID`, `serverID`, les couleurs `blue`, `orange`, `dark_grey`, et facultativement `officerRoleIds`, `welcomeChannelId`, `newMembeRoleId` et `roleLevels.categories`.
-- Les tables Supabase (`players`, `guild_configuration`, `messages_auto`, `guild_members_cache`) doivent être créées avant le premier démarrage : voir « Préparer Supabase » dans [README.md](README.md).
+- Les tables Supabase (`players`, `guild_configuration`, `messages_auto`, `guild_members_cache`, `bot_boards`) doivent être créées avant le premier démarrage : voir « Préparer Supabase » dans [README.md](README.md).
 
 Le guide d'installation et d'exploitation destiné aux utilisateurs est dans [README.md](README.md).
 
