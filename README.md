@@ -225,6 +225,7 @@ Deux panneaux persistants (Components V2) que les joueurs utilisent avec des bou
 2. Donnez au bot, dans chaque salon concerné, les permissions **Voir le salon**, **Envoyer des messages**, **Voir les anciens messages** et **Joindre des fichiers** (nécessaire pour afficher les images de couverture).
 3. Dans le salon voulu, un officier lance `/blackshrine` (deux messages : le dimanche en cours et le suivant) ou `/bluebattlefield` (un message), puis épingle les messages.
 4. Si un message est supprimé dans Discord, relancer la commande le recrée avec les inscriptions conservées.
+5. Relancer la commande dans un autre salon déplace les panneaux dans ce salon (les inscriptions sont conservées et les anciens messages du bot sont supprimés).
 
 ### Black Shrine du dimanche
 

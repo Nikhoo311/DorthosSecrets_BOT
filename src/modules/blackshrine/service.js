@@ -128,6 +128,25 @@ async function publishSea(client, guildId, board) {
     await saveSeaBoard(guildId, board);
 }
 
+// Supprime les anciens panneaux après un déplacement. Best effort : un message
+// ou un salon déjà disparu, ou une permission manquante, n'empêche pas le déplacement.
+async function deleteMessages(client, channelId, messageIds) {
+    const ids = messageIds.filter(Boolean);
+    if (!ids.length) return;
+    try {
+        const channel = await client.channels.fetch(channelId);
+        for (const id of ids) {
+            await channel.messages.delete(id).catch((error) => {
+                if (error.code !== UNKNOWN_MESSAGE) {
+                    logger.warn(`[blackshrine] ancien panneau non supprimé (${error.code ?? error.message})`);
+                }
+            });
+        }
+    } catch (error) {
+        if (error.code !== UNKNOWN_CHANNEL) logger.warn(`[blackshrine] ancien salon inaccessible (${error.code ?? error.message})`);
+    }
+}
+
 // ---------- Boucle de rafraîchissement ----------
 
 async function refreshTick(client) {
@@ -186,7 +205,6 @@ async function markPlayerDirty(guildId, playerId) {
 }
 
 module.exports = {
-    UNKNOWN_CHANNEL,
     withLock,
     loadStats,
     reconcile,
@@ -198,6 +216,7 @@ module.exports = {
     createSeaBoard,
     publishShrine,
     publishSea,
+    deleteMessages,
     startBoardsRefresh,
     markPlayerDirty,
 };
